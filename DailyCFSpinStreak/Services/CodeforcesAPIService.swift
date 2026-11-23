@@ -2,23 +2,26 @@
 //  CodeforcesAPIService.swift
 //  DailyCFSpinStreak
 //
-//  Talks to the official Codeforces API using URLSession + async/await,
-//  and parses the JSON with Codable.
+//  WHAT THIS FILE DOES
+//  Everything that talks to the official Codeforces API lives here.
+//  It downloads JSON with URLSession (using async/await) and turns it into
+//  our Swift structs with Codable.
 //
-//  Endpoints used:
-//    https://codeforces.com/api/problemset.problems
-//    https://codeforces.com/api/user.status?handle=HANDLE
-//    https://codeforces.com/api/user.info?handles=HANDLE
+//  Endpoints we use:
+//    https://codeforces.com/api/problemset.problems          → all problems
+//    https://codeforces.com/api/user.status?handle=HANDLE    → a user's submissions
+//    https://codeforces.com/api/user.info?handles=HANDLE     → does this handle exist?
 //
 
 import Foundation
 
-/// Errors with messages that can be shown directly in an Alert.
+/// Everything that can go wrong while talking to Codeforces.
+/// Each case has a friendly message, so we can show it straight in an Alert.
 nonisolated enum CodeforcesError: LocalizedError {
     case invalidURL
     case noInternet
     case serverError(statusCode: Int)
-    case apiFailed(String)
+    case apiFailed(String)          // Codeforces answered "FAILED" with a comment
     case decodingFailed
 
     var errorDescription: String? {
@@ -30,6 +33,7 @@ nonisolated enum CodeforcesError: LocalizedError {
         case .serverError(let statusCode):
             return "Codeforces is unavailable right now (HTTP \(statusCode)). Please try again later."
         case .apiFailed(let comment):
+            // Turn Codeforces' technical comments into something a user understands.
             if comment.lowercased().contains("not found") {
                 return "Codeforces handle not found. Please check the spelling."
             }
@@ -44,18 +48,19 @@ nonisolated enum CodeforcesError: LocalizedError {
 }
 
 final class CodeforcesAPIService {
+    // One shared instance for the whole app (singleton), so the cache below is shared too.
     static let shared = CodeforcesAPIService()
     private init() {}
 
     private let baseURL = "https://codeforces.com/api/"
 
-    /// The full problem set (~10,000 problems) is downloaded once and kept in
-    /// memory, so every Spin after the first one is instant.
+    /// The full problem set (about 10,000 problems) is downloaded once and then
+    /// kept in memory, so every Spin after the first one is instant.
     private var cachedProblems: [Problem] = []
 
-    // MARK: - Public API
+    // MARK: - Public functions (used by the ViewModels)
 
-    /// All problems from the Codeforces problemset.
+    /// All problems from the Codeforces problemset (cached after the first call).
     func fetchProblems() async throws -> [Problem] {
         if !cachedProblems.isEmpty {
             return cachedProblems
@@ -65,12 +70,12 @@ final class CodeforcesAPIService {
         return cachedProblems
     }
 
-    /// Every submission of a user (newest first). Used to find Accepted solves.
+    /// Every submission the user ever made (newest first). Used to find Accepted solves.
     func fetchSubmissions(handle: String) async throws -> [Submission] {
         try await request(method: "user.status", query: ["handle": handle])
     }
 
-    /// Checks that a handle exists and returns its correctly capitalised form.
+    /// Checks that a handle exists and returns it with the correct capitalisation.
     func fetchUser(handle: String) async throws -> CodeforcesUser {
         let users: [CodeforcesUser] = try await request(method: "user.info", query: ["handles": handle])
         guard let user = users.first else {
@@ -79,11 +84,24 @@ final class CodeforcesAPIService {
         return user
     }
 
-    // MARK: - Generic request
+    // MARK: - The generic request (shared by all functions above)
 
-    /// Downloads `baseURL + method`, decodes the envelope, and returns "result" as type T.
+    /// Codeforces only allows about one request every 2 seconds. If we hit that
+    /// limit ("Call limit exceeded"), we wait 2 seconds and try ONE more time,
+    /// so the user rarely sees that error.
     private func request<T: Decodable & Sendable>(method: String, query: [String: String]) async throws -> T {
-        // 1. Build the URL safely (URLComponents escapes special characters).
+        do {
+            return try await requestOnce(method: method, query: query)
+        } catch CodeforcesError.apiFailed(let comment) where comment.lowercased().contains("call limit") {
+            try? await Task.sleep(for: .seconds(2))
+            return try await requestOnce(method: method, query: query)
+        }
+    }
+
+    /// Downloads `baseURL + method`, unwraps the envelope and returns "result" as type T.
+    /// `T` is decided by the caller, e.g. `[Submission]` or `ProblemsetResult`.
+    private func requestOnce<T: Decodable & Sendable>(method: String, query: [String: String]) async throws -> T {
+        // 1. Build the URL. URLComponents safely escapes special characters in the handle.
         guard var components = URLComponents(string: baseURL + method) else {
             throw CodeforcesError.invalidURL
         }
@@ -94,7 +112,7 @@ final class CodeforcesAPIService {
             throw CodeforcesError.invalidURL
         }
 
-        // 2. Download. `await` suspends here without freezing the UI.
+        // 2. Download. `await` pauses this function (NOT the UI) until the data arrives.
         let data: Data
         let response: URLResponse
         do {
@@ -106,22 +124,22 @@ final class CodeforcesAPIService {
         }
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
 
-        // 3. Decode JSON on a background thread (the problem list is a few MB,
-        //    decoding it on the main thread could make the UI stutter).
+        // 3. Decode the JSON on a background thread. The problem list is several MB,
+        //    and decoding it on the main thread could make the screen stutter.
         let decoded: CodeforcesResponse<T>
         do {
             decoded = try await Task.detached(priority: .userInitiated) {
                 try JSONDecoder().decode(CodeforcesResponse<T>.self, from: data)
             }.value
         } catch {
-            // Not valid JSON: usually Codeforces is down and sent an HTML page.
+            // Not valid JSON. Usually Codeforces is down and sent an HTML error page.
             if statusCode != 200 {
                 throw CodeforcesError.serverError(statusCode: statusCode)
             }
             throw CodeforcesError.decodingFailed
         }
 
-        // 4. Codeforces says FAILED (e.g. invalid handle) → throw its comment.
+        // 4. Codeforces itself said FAILED (for example, an unknown handle), so pass its comment on.
         guard decoded.status == "OK", let result = decoded.result else {
             throw CodeforcesError.apiFailed(decoded.comment ?? "Unknown error")
         }

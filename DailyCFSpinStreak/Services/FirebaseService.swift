@@ -2,13 +2,19 @@
 //  FirebaseService.swift
 //  DailyCFSpinStreak
 //
-//  The ONLY file that talks to Firebase. ViewModels call these functions,
-//  so views never import Firebase directly.
+//  WHAT THIS FILE DOES
+//  This is the ONLY file that talks to Firebase (Authentication + Firestore).
+//  ViewModels call these small functions; views never touch Firebase directly.
+//  Keeping it in one place makes the code easy to read and easy to change.
 //
-//  Firestore layout:
+//  HOW OUR DATA IS ORGANISED IN FIRESTORE
 //    users/{uid}                       → AppUser (profile + streak)
-//    users/{uid}/history/{problemId}   → SolveHistory   (Step 5)
-//    users/{uid}/retry/{problemId}     → Problem        (Step 5)
+//    users/{uid}/history/{problemId}   → SolveHistory (one per problem)
+//    users/{uid}/retry/{problemId}     → Problem (saved for later)
+//
+//  Every function is `async throws`: it waits for the network without freezing
+//  the app, and throws an error if something goes wrong (no internet,
+//  permission denied...). The ViewModel catches it and shows an alert.
 //
 
 import Foundation
@@ -16,17 +22,18 @@ import FirebaseAuth
 import FirebaseFirestore
 
 final class FirebaseService {
-    /// One shared instance used by the whole app (singleton).
+    /// One shared instance used by the whole app (singleton pattern).
     static let shared = FirebaseService()
     private init() {}
 
-    // Computed, so Firestore is only touched after FirebaseApp.configure() ran.
+    // A computed property, so Firestore is only touched when we actually use it,
+    // which is always after FirebaseApp.configure() has run.
     private var db: Firestore { Firestore.firestore() }
 
     // MARK: - Authentication
 
-    /// uid of the logged-in user, or nil. Firebase keeps the login saved on the
-    /// device, so after restarting the app this is still set (session persistence).
+    /// The uid of the logged-in user, or nil. Firebase saves the login on the
+    /// device, so this is still set after the app restarts (session persistence).
     var currentUserId: String? {
         Auth.auth().currentUser?.uid
     }
@@ -35,13 +42,13 @@ final class FirebaseService {
         Auth.auth().currentUser?.email
     }
 
-    /// Creates a Firebase Auth account and returns the new user's uid.
+    /// Creates a new Firebase account and returns the new user's uid.
     func register(email: String, password: String) async throws -> String {
         let result = try await Auth.auth().createUser(withEmail: email, password: password)
         return result.user.uid
     }
 
-    /// Logs in and returns the user's uid.
+    /// Logs in with email + password and returns the user's uid.
     func login(email: String, password: String) async throws -> String {
         let result = try await Auth.auth().signIn(withEmail: email, password: password)
         return result.user.uid
@@ -51,27 +58,27 @@ final class FirebaseService {
         try Auth.auth().signOut()
     }
 
-    // MARK: - User profile (Firestore CRUD on users/{uid})
+    // MARK: - User profile (CRUD on users/{uid})
 
     private func userDocument(_ uid: String) -> DocumentReference {
         db.collection("users").document(uid)
     }
 
-    /// CREATE: saves a full profile document.
+    /// CREATE: saves the whole profile document.
     func saveUserProfile(_ user: AppUser) async throws {
-        // Encoder turns the Codable struct into a [String: Any] dictionary.
+        // Firestore.Encoder turns our Codable struct into a [String: Any] dictionary.
         let data = try Firestore.Encoder().encode(user)
         try await userDocument(user.id).setData(data)
     }
 
-    /// READ: returns the profile, or nil if the document does not exist yet.
+    /// READ: returns the profile, or nil if the document doesn't exist yet.
     func fetchUserProfile(uid: String) async throws -> AppUser? {
         let snapshot = try await userDocument(uid).getDocument()
         guard snapshot.exists else { return nil }
-        return try snapshot.data(as: AppUser.self)
+        return try snapshot.data(as: AppUser.self)   // dictionary → AppUser via Codable
     }
 
-    /// UPDATE: changes only the Codeforces handle field.
+    /// UPDATE: changes only the Codeforces handle field (other fields stay untouched).
     func updateHandle(uid: String, handle: String) async throws {
         try await userDocument(uid).updateData(["cfHandle": handle])
     }
@@ -91,8 +98,8 @@ final class FirebaseService {
         userDocument(uid).collection("history")
     }
 
-    /// CREATE or UPDATE: the document id is the problem id ("4A"), so saving the
-    /// same problem again overwrites the old entry instead of making a duplicate.
+    /// CREATE or UPDATE: the document id is the problem id ("4A"), so saving
+    /// the same problem again simply overwrites it. No duplicates possible.
     func saveHistory(uid: String, entry: SolveHistory) async throws {
         let data = try Firestore.Encoder().encode(entry)
         try await historyCollection(uid).document(entry.id).setData(data)
@@ -103,7 +110,8 @@ final class FirebaseService {
         let snapshot = try await historyCollection(uid)
             .order(by: "attemptedAt", descending: true)
             .getDocuments()
-        // compactMap + try? skips any document that cannot be decoded.
+        // compactMap + try? quietly skips any document that can't be decoded,
+        // so one broken document can't break the whole list.
         return snapshot.documents.compactMap { try? $0.data(as: SolveHistory.self) }
     }
 
@@ -113,7 +121,7 @@ final class FirebaseService {
         userDocument(uid).collection("retry")
     }
 
-    /// CREATE: saves the problem plus an "addedAt" date used for sorting.
+    /// CREATE: saves the problem plus an "addedAt" time we use for sorting.
     func addToRetryList(uid: String, problem: Problem) async throws {
         var data = try Firestore.Encoder().encode(problem)
         data["addedAt"] = Timestamp(date: Date())
@@ -121,7 +129,7 @@ final class FirebaseService {
     }
 
     /// READ: saved problems, most recently added first.
-    /// ("addedAt" is not part of Problem, so Codable simply ignores it.)
+    /// ("addedAt" is not a property of Problem, so Codable just ignores it when decoding.)
     func fetchRetryList(uid: String) async throws -> [Problem] {
         let snapshot = try await retryCollection(uid)
             .order(by: "addedAt", descending: true)

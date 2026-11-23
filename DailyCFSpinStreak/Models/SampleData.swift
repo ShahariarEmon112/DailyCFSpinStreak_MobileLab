@@ -2,9 +2,11 @@
 //  SampleData.swift
 //  DailyCFSpinStreak
 //
-//  Placeholder data used ONLY by SwiftUI #Preview blocks (the Xcode canvas).
-//  The running app never uses it: problems come from the Codeforces API and
-//  user data from Firestore. These are real Codeforces problems, typed by hand.
+//  WHAT THIS FILE DOES
+//  Fake-but-realistic data used ONLY by the #Preview blocks (the live preview
+//  canvas in Xcode). The running app never touches it: real problems come
+//  from the Codeforces API and real user data comes from Firestore.
+//  The problems below are real Codeforces problems typed in by hand.
 //
 
 import Foundation
@@ -19,13 +21,15 @@ enum SampleData {
         Problem(contestId: 455, index: "A", name: "Boredom", rating: 1500, tags: ["dp"]),
     ]
 
-    /// Solved today, yesterday and the day before → current streak 3.
+    /// A demo user who solved something today, yesterday and the day before,
+    /// so the previews show a current streak of 3.
     static let user = AppUser(id: "preview-uid", name: "Demo Coder", email: "demo@example.com",
                               cfHandle: "demo_handle", currentStreak: 3, longestStreak: 7,
                               verifiedDays: [-2, -1, 0].map { daysAgo in
                                   StreakService.dayKey(for: Date().addingTimeInterval(Double(daysAgo) * 86_400))
                               })
 
+    /// A few history rows: two verified solves and one manual finish.
     static let history: [SolveHistory] = [
         SolveHistory(problem: problems[5], durationSeconds: 1860, hintUsed: true,
                      status: .verified, attemptedAt: .now.addingTimeInterval(-86_400), verifiedAt: .now.addingTimeInterval(-86_000)),
