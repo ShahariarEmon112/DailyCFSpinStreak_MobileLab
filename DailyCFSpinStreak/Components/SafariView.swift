@@ -2,12 +2,15 @@
 //  SafariView.swift
 //  DailyCFSpinStreak
 //
-//  Shows a web page INSIDE the app (SFSafariViewController), so the user can
-//  read the problem statement without leaving the app — the solve timer keeps
-//  running because the app does not go to the background.
+//  WHAT THIS FILE DOES
+//  Opens a web page INSIDE our app (using SFSafariViewController), so the user
+//  can read the problem statement without leaving the app.
+//  Bonus: because the app never goes to the background, the solve timer keeps running.
 //
-//  SFSafariViewController is a UIKit view controller. UIViewControllerRepresentable
-//  is the bridge that lets SwiftUI display a UIKit view controller.
+//  WHY THE "Representable"?
+//  SFSafariViewController comes from UIKit, the older iOS UI framework.
+//  `UIViewControllerRepresentable` is the official bridge that lets SwiftUI
+//  show a UIKit screen.
 //
 
 import SwiftUI
@@ -16,11 +19,11 @@ import SafariServices
 struct SafariView: UIViewControllerRepresentable {
     let url: URL
 
-    // Called once to create the UIKit controller.
+    // SwiftUI calls this once to create the UIKit screen.
     func makeUIViewController(context: Context) -> SFSafariViewController {
         SFSafariViewController(url: url)
     }
 
-    // Called when SwiftUI state changes; nothing to update here.
+    // SwiftUI calls this when its state changes. The page never changes, so there's nothing to do.
     func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
 }

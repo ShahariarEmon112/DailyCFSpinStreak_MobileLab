@@ -2,19 +2,25 @@
 //  FormField.swift
 //  DailyCFSpinStreak
 //
-//  A visible label above an input (TextField / SecureField).
-//  Generic over `Content` so any input view can be placed inside.
+//  WHAT THIS FILE DOES
+//  A text box with a visible label above it and an icon inside it.
+//  Used on the Login and Register screens.
+//
+//  WHY IT'S GENERIC (<Content: View>)
+//  The same box can hold a TextField (for email) or a SecureField (for a
+//  password). The caller decides what goes inside, using a @ViewBuilder.
 //
 
 import SwiftUI
 
 struct FormField<Content: View>: View {
-    let title: String
-    let systemImage: String
-    @ViewBuilder let content: Content
+    let title: String              // label shown above the box, e.g. "Email"
+    let systemImage: String        // icon shown inside the box
+    @ViewBuilder let content: Content   // the actual input field
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // A real label above the field (better than a placeholder that disappears while typing).
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.textSecondary)

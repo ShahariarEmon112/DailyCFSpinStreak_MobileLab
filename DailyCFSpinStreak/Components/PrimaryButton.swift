@@ -2,28 +2,33 @@
 //  PrimaryButton.swift
 //  DailyCFSpinStreak
 //
-//  Big full-width button used for the main action on a screen
-//  (Login, Spin, Finish...). Shows a spinner while `isLoading` is true.
+//  WHAT THIS FILE DOES
+//  Our two reusable button styles:
+//    • PrimaryButton   - big filled button for the main action (Log In, Spin, Finish...)
+//    • SecondaryButton - outlined button for less important actions (Save to Retry List...)
+//  Making them reusable components means every button in the app looks the same,
+//  and we only style them once.
 //
 
 import SwiftUI
 
 struct PrimaryButton: View {
     let title: String
-    var systemImage: String? = nil
+    var systemImage: String? = nil       // optional SF Symbol icon
     var color: Color = Theme.primary
-    var isLoading: Bool = false
-    let action: () -> Void
+    var isLoading: Bool = false          // true = show a spinner and block taps
+    let action: () -> Void               // what happens when the button is tapped
 
     var body: some View {
         Button(action: action) {
             PrimaryLabel(title: title, systemImage: systemImage, color: color, isLoading: isLoading)
         }
-        .disabled(isLoading)
+        .disabled(isLoading)   // prevents double taps while waiting for the network
     }
 }
 
-/// The filled look of PrimaryButton, on its own so a NavigationLink can use it too.
+/// The filled look of PrimaryButton on its own, so a NavigationLink can look
+/// exactly like a button too (used for "Start Solving").
 struct PrimaryLabel: View {
     let title: String
     var systemImage: String? = nil
@@ -33,7 +38,7 @@ struct PrimaryLabel: View {
     var body: some View {
         HStack(spacing: 8) {
             if isLoading {
-                ProgressView()
+                ProgressView()                  // the small spinning wheel
                     .tint(Theme.background)
             } else if let systemImage {
                 Image(systemName: systemImage)
@@ -41,14 +46,14 @@ struct PrimaryLabel: View {
             Text(title)
                 .fontWeight(.bold)
         }
-        .frame(maxWidth: .infinity, minHeight: 50)   // >= 44pt touch target
+        .frame(maxWidth: .infinity, minHeight: 50)   // full width, tall enough to tap easily (Apple asks for 44pt+)
         .foregroundStyle(Theme.background)
         .background(color)
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
-/// Outlined version for secondary actions (e.g. "Save to Retry List").
+/// Outlined button for secondary actions (e.g. "Save to Retry List").
 struct SecondaryButton: View {
     let title: String
     var systemImage: String? = nil
