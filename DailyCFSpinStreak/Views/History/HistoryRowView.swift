@@ -2,8 +2,10 @@
 //  HistoryRowView.swift
 //  DailyCFSpinStreak
 //
-//  One row in the History list: name, rating, tags, duration, date,
-//  hint usage and whether it was verified on Codeforces.
+//  WHAT THIS FILE DOES
+//  One row in the History list. It shows the problem name, rating, tags,
+//  solving time, date, whether a hint was used, and a status badge that
+//  clearly separates "Finished (manual)" from "Verified AC".
 //
 
 import SwiftUI
@@ -11,6 +13,7 @@ import SwiftUI
 struct HistoryRowView: View {
     let entry: SolveHistory
 
+    // Each status gets its own color and icon, so users can tell them apart at a glance.
     private var statusColor: Color {
         switch entry.status {
         case .verified:  return Theme.primary
@@ -37,6 +40,7 @@ struct HistoryRowView: View {
                 RatingBadge(rating: entry.problem.rating)
             }
 
+            // Tags are fine to show here: the user has already worked on the problem.
             Text(entry.problem.tagList.isEmpty ? "No tags" : entry.problem.tagList.joined(separator: " · "))
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
@@ -44,6 +48,7 @@ struct HistoryRowView: View {
 
             HStack(spacing: 12) {
                 Label(DisplayFormat.duration(entry.durationSeconds), systemImage: "timer")
+                // Verified solves show the Accepted date; the others show the last attempt date.
                 Label(DisplayFormat.shortDate(entry.verifiedAt ?? entry.attemptedAt), systemImage: "calendar")
             }
             .font(.caption)
@@ -63,7 +68,7 @@ struct HistoryRowView: View {
             }
         }
         .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine)   // VoiceOver reads the whole row as one item
     }
 }
 

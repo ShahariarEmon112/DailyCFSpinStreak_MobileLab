@@ -2,8 +2,11 @@
 //  RetryListView.swift
 //  DailyCFSpinStreak
 //
-//  Problems saved for later. Swipe left on a row to delete it,
-//  tap a row to reopen the problem.
+//  WHAT THIS FILE DOES
+//  The list of hard problems the user saved for later.
+//    • Swipe a row to the left → Delete (classic SwiftUI swipe-to-delete).
+//    • Or tap "Edit" in the top corner and use the red buttons.
+//    • Tap a row → reopen the problem on the solving screen.
 //
 
 import SwiftUI
@@ -17,22 +20,26 @@ struct RetryListView: View {
     var body: some View {
         Group {
             if problemVM.retryList.isEmpty {
+                // Empty state: explain how problems get here.
                 EmptyStateView(systemImage: "bookmark",
                                title: "No saved problems",
                                message: "Tap \"Save to Retry List\" on a hard problem to come back to it later.")
             } else {
                 List {
-                    // ForEach (not just List(items)) is needed for .onDelete.
+                    // We need ForEach (not just List(items)) because .onDelete lives on ForEach.
                     ForEach(problemVM.retryList) { problem in
                         NavigationLink(value: problem) {
                             RetryRow(problem: problem)
                         }
                         .listRowBackground(Theme.card)
                     }
-                    .onDelete(perform: problemVM.removeFromRetryList)   // swipe-to-delete
+                    // Swipe-to-delete: SwiftUI hands us the positions of the swiped rows.
+                    .onDelete { offsets in
+                        problemVM.removeFromRetryList(at: offsets)
+                    }
                 }
-                .scrollContentBackground(.hidden)
-                .refreshable {   // pull down to reload from Firestore
+                .scrollContentBackground(.hidden)   // hide the default grey list background
+                .refreshable {                      // pull down to reload from Firestore
                     await problemVM.loadRetryList()
                 }
             }
@@ -41,10 +48,11 @@ struct RetryListView: View {
         .navigationTitle("Retry List")
         .toolbar {
             if !problemVM.retryList.isEmpty {
-                EditButton()   // alternative to swiping: tap Edit, then the red buttons
+                EditButton()   // the alternative to swiping: tap Edit, then the red minus buttons
             }
         }
         .errorAlert($problemVM.errorMessage)
+        // Tapping a row opens the same solving screen as the Spin tab.
         .navigationDestination(for: Problem.self) { problem in
             ProblemDetailView(problem: problem, authVM: authVM, problemVM: problemVM,
                               timerVM: timerVM, statsVM: statsVM)
@@ -52,7 +60,7 @@ struct RetryListView: View {
     }
 }
 
-/// One row: name, id and rating. Tags stay hidden (they are the hint).
+/// One row: name, id and rating. Tags stay hidden, because they're the hint.
 private struct RetryRow: View {
     let problem: Problem
 

@@ -2,7 +2,11 @@
 //  RegisterView.swift
 //  DailyCFSpinStreak
 //
-//  Create a new account with name, email and password.
+//  WHAT THIS FILE DOES
+//  Sign-up screen: name, email, password and password confirmation.
+//  When registration succeeds, the view model sets `currentUser`, and
+//  ContentView automatically swaps this whole flow for the main tabs.
+//  We don't need to navigate anywhere by hand.
 //
 
 import SwiftUI
@@ -10,6 +14,7 @@ import SwiftUI
 struct RegisterView: View {
     @ObservedObject var authVM: AuthenticationViewModel
 
+    // What the user types. Each field has its own @State.
     @State private var name = ""
     @State private var email = ""
     @State private var password = ""
@@ -44,6 +49,7 @@ struct RegisterView: View {
 
                 PrimaryButton(title: "Create Account", systemImage: "person.badge.plus",
                               isLoading: authVM.isLoading) {
+                    // All the checks (empty name, short password, mismatch) happen in the view model.
                     Task {
                         await authVM.register(name: name, email: email,
                                               password: password, confirmPassword: confirmPassword)

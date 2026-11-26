@@ -2,44 +2,48 @@
 //  LoginView.swift
 //  DailyCFSpinStreak
 //
-//  Email + password login. Links to RegisterView.
+//  WHAT THIS FILE DOES
+//  The login screen: email + password, a Log In button, and a link to Register.
+//  It doesn't log in by itself. It just hands the typed values to the
+//  AuthenticationViewModel, which talks to Firebase.
 //
 
 import SwiftUI
 
 struct LoginView: View {
-    // @ObservedObject: the view model is owned by ContentView, we only watch it.
+    // @ObservedObject: ContentView owns this view model; this screen only watches it.
     @ObservedObject var authVM: AuthenticationViewModel
 
-    // @State: simple values that belong only to this screen.
+    // @State: simple values that belong only to this screen (what the user types).
     @State private var email = ""
     @State private var password = ""
 
     var body: some View {
-        ScrollView {
+        ScrollView {   // scrollable, so the keyboard never hides the button on small phones
             VStack(spacing: 28) {
                 AppHeader(subtitle: "Spin a problem. Solve it. Keep the streak.")
 
                 VStack(spacing: 16) {
                     FormField(title: "Email", systemImage: "envelope") {
-                        TextField("you@example.com", text: $email)
+                        TextField("you@example.com", text: $email)   // $email = two-way binding to the @State
                             .keyboardType(.emailAddress)
-                            .textContentType(.emailAddress)
+                            .textContentType(.emailAddress)          // lets iOS suggest saved emails
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
                     FormField(title: "Password", systemImage: "lock") {
-                        SecureField("At least 6 characters", text: $password)
+                        SecureField("At least 6 characters", text: $password)   // SecureField hides the characters
                             .textContentType(.password)
                     }
                 }
 
                 PrimaryButton(title: "Log In", systemImage: "arrow.right.circle.fill",
                               isLoading: authVM.isLoading) {
-                    // Button actions are not async, so we start a Task to call async code.
+                    // Button actions can't be async, so we start a Task to call the async login.
                     Task { await authVM.login(email: email, password: password) }
                 }
 
+                // Pushes the Register screen onto the NavigationStack.
                 NavigationLink {
                     RegisterView(authVM: authVM)
                 } label: {
@@ -57,11 +61,11 @@ struct LoginView: View {
             .padding(24)
         }
         .screenBackground()
-        .errorAlert($authVM.errorMessage)
+        .errorAlert($authVM.errorMessage)   // shows Firebase / validation errors
     }
 }
 
-/// Logo + app name shown at the top of Login and Register.
+/// The flame logo + app name, shared by Login and Register.
 struct AppHeader: View {
     let subtitle: String
 

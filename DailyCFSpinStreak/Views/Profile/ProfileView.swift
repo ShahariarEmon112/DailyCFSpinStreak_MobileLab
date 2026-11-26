@@ -2,8 +2,12 @@
 //  ProfileView.swift
 //  DailyCFSpinStreak
 //
-//  Account info, Codeforces handle connection and logout.
-//  Built with Form + Section (the standard SwiftUI settings layout).
+//  WHAT THIS FILE DOES
+//  The Profile tab:
+//    • shows the account's name and email,
+//    • connects a Codeforces handle (we check with Codeforces that it exists),
+//    • logs out (after asking "Are you sure?").
+//  Built with Form + Section, the standard iOS "settings" layout.
 //
 
 import SwiftUI
@@ -11,8 +15,8 @@ import SwiftUI
 struct ProfileView: View {
     @ObservedObject var authVM: AuthenticationViewModel
 
-    @State private var handleInput = ""
-    @State private var showLogoutConfirm = false
+    @State private var handleInput = ""            // what the user types in the handle box
+    @State private var showLogoutConfirm = false   // controls the "Log out?" alert
 
     private var user: AppUser? { authVM.currentUser }
 
@@ -41,10 +45,11 @@ struct ProfileView: View {
                         Text(user?.cfHandle == nil ? "Connect Handle" : "Update Handle")
                         if authVM.isLoading {
                             Spacer()
-                            ProgressView()
+                            ProgressView()   // small spinner while we ask Codeforces
                         }
                     }
                 }
+                // Can't tap it with an empty box, or while a request is already running.
                 .disabled(handleInput.trimmingCharacters(in: .whitespaces).isEmpty || authVM.isLoading)
             } header: {
                 Text("Codeforces")
@@ -54,7 +59,7 @@ struct ProfileView: View {
             .listRowBackground(Theme.card)
 
             Section {
-                Button("Log Out", role: .destructive) {
+                Button("Log Out", role: .destructive) {   // .destructive makes it red
                     showLogoutConfirm = true
                 }
             }
@@ -64,8 +69,10 @@ struct ProfileView: View {
         .screenBackground()
         .navigationTitle("Profile")
         .onAppear {
+            // Pre-fill the box with the saved handle, if there is one.
             handleInput = user?.cfHandle ?? ""
         }
+        // Ask before logging out, so a stray tap can't log the user out.
         .alert("Log out?", isPresented: $showLogoutConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Log Out", role: .destructive) { authVM.logout() }

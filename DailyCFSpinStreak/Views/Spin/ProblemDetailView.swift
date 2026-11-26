@@ -2,9 +2,19 @@
 //  ProblemDetailView.swift
 //  DailyCFSpinStreak
 //
-//  The solving screen: problem info, open in browser, hidden-tag hint,
-//  timer, save to retry list, and finish / verify.
-//  Opened from the Spin screen and from the Retry List.
+//  WHAT THIS FILE DOES
+//  The solving screen. Everything that happens while working on a problem:
+//    • problem info + "Open Problem Statement" (in-app browser),
+//    • the hidden-tags hint,
+//    • the solve timer,
+//    • save to retry list,
+//    • Verify (checks Codeforces for an Accepted submission → streak).
+//  It's opened from the Spin screen and from the Retry List.
+//
+//  LIFECYCLE (good viva topic)
+//    onAppear     → get the timer ready for this problem
+//    onDisappear  → user left the screen: pause the timer and save progress
+//    scenePhase   → whole app went to the background: pause and save too
 //
 
 import SwiftUI
@@ -16,20 +26,15 @@ struct ProblemDetailView: View {
     @ObservedObject var timerVM: TimerViewModel
     @ObservedObject var statsVM: StatisticsViewModel
 
-    @State private var showBrowser = false
+    // Screen-only state.
+    @State private var showBrowser = false        // in-app browser sheet open?
     @State private var showFinishAlert = false
-    @State private var finishedSeconds = 0
+    @State private var finishedSeconds = 0        // time shown in the "finished" alert
 
-    /// .active (on screen), .inactive (e.g. Control Center open) or .background.
+    /// The app's state: .active (on screen), .inactive (e.g. Control Center pulled down) or .background.
     @Environment(\.scenePhase) private var scenePhase
 
-    /// true while statsVM has a verification message to show.
-    private var verificationAlertShown: Binding<Bool> {
-        Binding(get: { statsVM.verificationMessage != nil },
-                set: { if !$0 { statsVM.verificationMessage = nil } })
-    }
-
-    /// Status of this problem in the history (nil = never worked on).
+    /// This problem's status in the history (nil = never worked on it before).
     private var savedStatus: SolveStatus? { statsVM.entry(for: problem)?.status }
 
     var body: some View {
@@ -39,7 +44,7 @@ struct ProblemDetailView: View {
                     statusBanner(savedStatus)
                 }
 
-                // Tags are shown only after the hint is used.
+                // Tags are hidden until the hint is used.
                 ProblemCard(problem: problem, showTags: timerVM.hintUsed)
 
                 if problem.url != nil {
@@ -50,7 +55,8 @@ struct ProblemDetailView: View {
 
                 hintCard
 
-                SolveTimerView(timerVM: timerVM, onFinish: finishSolving)
+                // We pass a closure, so the timer card can tell us when Finish is tapped.
+                SolveTimerView(timerVM: timerVM, onFinish: { finishSolving() })
 
                 SecondaryButton(title: problemVM.isInRetryList(problem) ? "Saved in Retry List" : "Save to Retry List",
                                 systemImage: problemVM.isInRetryList(problem) ? "bookmark.fill" : "bookmark",
@@ -66,29 +72,30 @@ struct ProblemDetailView: View {
         .screenBackground()
         .navigationTitle(problem.id)
         .navigationBarTitleDisplayMode(.inline)
-        // In-app browser: the app stays active, so the timer keeps running.
+        // In-app browser. The app stays active, so the timer keeps running while reading.
         .sheet(isPresented: $showBrowser) {
             if let url = problem.url {
                 SafariView(url: url)
                     .ignoresSafeArea()
             }
         }
-        // onAppear / onDisappear: lifecycle of THIS screen.
+        // Screen lifecycle.
         .onAppear {
-            timerVM.prepare(for: problem)   // different problem → fresh timer
+            timerVM.prepare(for: problem)   // a different problem gets a fresh timer
         }
         .onDisappear {
-            // Leaving the screen (Back button or another tab) pauses the timer.
+            // Back button or another tab: pause the timer and remember the progress.
             timerVM.pauseAutomatically(reason: "Paused because you left the problem screen.")
             saveProgress()
         }
-        // App lifecycle: pause when the whole app goes to the background.
+        // App lifecycle: pause when the whole app goes to the background (Home button, app switcher...).
         .onChange(of: scenePhase) {
             if scenePhase == .background {
                 timerVM.pauseAutomatically(reason: "Paused because the app went to the background.")
                 saveProgress()
             }
         }
+        // Shown after a manual Finish. It reminds the user that this does NOT count for the streak.
         .alert("Saved as finished", isPresented: $showFinishAlert) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -96,16 +103,12 @@ struct ProblemDetailView: View {
                  ? "Time: \(DisplayFormat.duration(finishedSeconds)). This problem is already verified."
                  : "Time: \(DisplayFormat.duration(finishedSeconds)). This is a manual finish, so it does NOT count toward your verified streak. Submit on Codeforces, then tap Verify.")
         }
-        .alert("Verification", isPresented: verificationAlertShown) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(statsVM.verificationMessage ?? "")
-        }
+        .messageAlert("Verification", $statsVM.verificationMessage)   // result of Verify
         .errorAlert($problemVM.errorMessage)
         .errorAlert($statsVM.errorMessage)
     }
 
-    // MARK: - Status banner
+    // MARK: - Status banner ("Status: Verified AC", etc.)
 
     private func statusBanner(_ status: SolveStatus) -> some View {
         let color: Color = status == .verified ? Theme.primary : (status == .finished ? Theme.info : Theme.textSecondary)
@@ -119,7 +122,7 @@ struct ProblemDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: - Hint
+    // MARK: - Hint card
 
     private var hintCard: some View {
         HStack(spacing: 12) {
@@ -148,7 +151,7 @@ struct ProblemDetailView: View {
         .cardStyle()
     }
 
-    // MARK: - Verify (Codeforces API)
+    // MARK: - Verify card (Codeforces API)
 
     private var verifyCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -156,6 +159,7 @@ struct ProblemDetailView: View {
                 .font(.headline)
                 .foregroundStyle(Theme.textPrimary)
 
+            // Three situations: already verified / handle connected / no handle yet.
             if savedStatus == .verified {
                 Text("Verified with an Accepted submission on Codeforces. It counts toward your streak.")
                     .font(.footnote)
@@ -179,9 +183,10 @@ struct ProblemDetailView: View {
 
     // MARK: - Actions
 
-    /// Saves an "attempted" entry if the timer was used but not finished.
+    /// Saves an "attempted" history entry if the timer was used but the problem wasn't finished.
     private func saveProgress() {
         guard timerVM.hasStarted, timerVM.activeProblemId == problem.id else { return }
+        // Copy the values now, before the async Task runs.
         let seconds = timerVM.elapsedSeconds
         let hintUsed = timerVM.hintUsed
         Task {
@@ -189,21 +194,23 @@ struct ProblemDetailView: View {
         }
     }
 
+    /// Asks the Codeforces API whether the user really got Accepted.
     private func verifySolve() {
         guard let user = authVM.currentUser else { return }
-        // Read the timer without stopping it: if verification fails the user keeps solving.
+        // Read the timer WITHOUT stopping it: if verification fails, the user just keeps solving.
         let seconds = timerVM.activeProblemId == problem.id ? timerVM.elapsedSeconds : 0
         let hintUsed = timerVM.hintUsed
         Task {
             if let updatedUser = await statsVM.verifySolve(problem: problem, user: user,
                                                            durationSeconds: seconds, hintUsed: hintUsed) {
-                authVM.currentUser = updatedUser          // Dashboard shows the new streak
-                _ = timerVM.finish()                       // solved → stop the clock
-                await problemVM.removeSolvedProblem(problem)   // no longer needs a retry
+                authVM.currentUser = updatedUser               // Dashboard now shows the new streak
+                _ = timerVM.finish()                           // solved, so stop the clock
+                await problemVM.removeSolvedProblem(problem)   // no need to retry it anymore
             }
         }
     }
 
+    /// Manual Finish: stop the timer and save it as "finished". The streak is not touched.
     private func finishSolving() {
         let hintUsed = timerVM.hintUsed
         finishedSeconds = timerVM.finish()
