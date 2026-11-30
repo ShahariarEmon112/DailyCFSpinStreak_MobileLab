@@ -31,8 +31,11 @@ struct ProfileView: View {
             Section {
                 if let handle = user?.cfHandle {
                     LabeledContent("Connected handle") {
-                        Label(handle, systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(Theme.primary)
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                            Text(handle)
+                        }
+                        .foregroundStyle(Theme.primary)
                     }
                 }
                 TextField("Codeforces handle (e.g. tourist)", text: $handleInput)

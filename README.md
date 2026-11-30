@@ -24,10 +24,6 @@ Built as a Mobile Computing lab mini-project.
 - **Verified streak**: only an Accepted submission found through the Codeforces API counts; manual "Finish" never does
 - **Retry list** with swipe-to-delete, **history** and **statistics**, all stored in Firestore
 
-📘 Full guide (architecture, functions, viva Q&A, modification tasks): [`docs/PROJECT_GUIDE.md`](docs/PROJECT_GUIDE.md)
-
-🖥️ How to run it on a Mac (step by step + troubleshooting): [`docs/RUN_ON_MACOS.md`](docs/RUN_ON_MACOS.md)
-
 ## Requirements
 
 - Xcode with the iOS 18+ SDK (deployment target: **iOS 18.0**)
@@ -37,8 +33,8 @@ Built as a Mobile Computing lab mini-project.
 
 1. Clone the repo and open `DailyCFSpinStreak.xcodeproj`.
 2. **Add your own `GoogleService-Info.plist`.** It is git-ignored on purpose, so it is not in this repo.
-   Download it from Firebase Console → Project settings → Your apps → iOS app, and drag it into the
-   `DailyCFSpinStreak/` folder in Xcode.
+   Download it from Firebase Console → Project settings → Your apps → iOS app, and place it in
+   `DailyCFSpinStreak/Resources/` (or drag it into `Resources` in Xcode).
 3. Xcode resolves the Firebase Swift package automatically (FirebaseAuth, FirebaseCore, FirebaseFirestore).
 4. Choose an iPhone simulator and press **Run** (⌘R).
 
@@ -62,11 +58,13 @@ users/{uid}/retry/{problemId}    saved problem + addedAt
 
 ```
 DailyCFSpinStreak/
-├── DailyCFSpinStreakApp.swift   app entry point
-├── ContentView.swift            root: Login flow or MainTabView
+├── App/                         DailyCFSpinStreakApp, ContentView, MainTabView
+├── Core/                        Theme (+ cardStyle, alerts, DisplayFormat)
 ├── Models/                      Problem, AppUser, SolveHistory, UserStats, Submission, CodeforcesResponse
 ├── ViewModels/                  Authentication, Problem, Timer, Statistics
 ├── Services/                    FirebaseService, CodeforcesAPIService, StreakService
 ├── Views/                       Auth, Dashboard, Spin, History, Retry, Profile
-└── Components/                  Theme + reusable views (cards, buttons, chips...)
+├── Components/                  Reusable UI views (cards, buttons, chips, SafariView...)
+├── PreviewContent/              SampleData (Xcode previews only)
+└── Resources/                   Assets.xcassets, GoogleService-Info.plist (git-ignored)
 ```
